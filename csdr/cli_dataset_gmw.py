@@ -2,13 +2,12 @@
 import asyncio
 import json
 import logging
-import posixpath
 import sys
 import tarfile
 from collections.abc import Callable
 from datetime import UTC, datetime
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import IO
 from zipfile import ZipFile
 
@@ -258,7 +257,7 @@ async def process_single_file(
 def _is_tif_member(name: str) -> bool:
     # Exclude macOS AppleDouble resource-fork files (e.g. "._file.tif"), which
     # end in ".tif" but aren't real GeoTIFFs.
-    return name.endswith(".tif") and not posixpath.basename(name).startswith("._")
+    return name.endswith(".tif") and not PurePosixPath(name).name.startswith("._")
 
 
 def _list_tif_members(archive: Archive) -> list[str]:
@@ -277,7 +276,7 @@ def _get_member_opener(
 ) -> Callable[[str], IO[bytes]]:
     """Return a callable that opens a member by its normalized output name."""
     archive_names_by_output_name = {
-        posixpath.normpath(name): name for name in member_names
+        str(PurePosixPath(name)): name for name in member_names
     }
 
     def open_member(output_name: str) -> IO[bytes]:
@@ -340,7 +339,7 @@ async def run_extract_gmw(
         else ZipFile(archive_bytes)
     ) as archive:
         member_names = _list_tif_members(archive)
-        output_names = [posixpath.normpath(name) for name in member_names]
+        output_names = [str(PurePosixPath(name)) for name in member_names]
         logger.info(
             f"Found {len(output_names)} TIF files to process with max {max_concurrent} concurrent operations."
         )
