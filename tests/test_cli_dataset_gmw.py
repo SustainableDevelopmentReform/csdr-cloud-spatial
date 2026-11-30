@@ -1,4 +1,5 @@
 import asyncio
+import json
 import tarfile
 from collections.abc import Callable
 from io import BytesIO
@@ -73,6 +74,37 @@ def test_run_extract_gmw_writes_cog_and_stac_item(
 
     assert (target_location / member_name).exists()
     assert (target_location / "sample_v4.stac-item.json").exists()
+    item = json.loads((target_location / "sample_v4.stac-item.json").read_text())
+
+    assert item["type"] == "Feature"
+    assert item["stac_version"] == "1.1.0"
+    assert item["id"] == member_name
+    assert item["collection"] == "gmw"
+    assert {"rel": "collection", "href": "gmw", "type": "application/json"} in item[
+        "links"
+    ]
+
+    assert item["bbox"] == [0.0, 0.0, 2.0, 2.0]
+    assert item["geometry"]["type"] == "Polygon"
+    assert item["geometry"]["coordinates"] == [
+        [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0], [0.0, 0.0]]
+    ]
+
+    properties = item["properties"]
+    assert properties["datetime"] == "2020-07-02T00:00:00Z"
+    assert properties["start_datetime"] == "2020-01-01T00:00:00.000000Z"
+    assert properties["end_datetime"] == "2020-12-31T00:00:00.000000Z"
+    assert properties["proj:epsg"] == 4326
+    assert properties["proj:shape"] == [2, 2]
+
+    assert any("projection" in ext for ext in item["stac_extensions"])
+    assert any("raster" in ext for ext in item["stac_extensions"])
+
+    assert list(item["assets"]) == ["mangrove"]
+    asset = item["assets"]["mangrove"]
+    assert asset["href"] == str(target_location.absolute() / member_name)
+    assert asset["type"].startswith("image/tiff; application=geotiff")
+    assert asset["raster:bands"][0]["data_type"] == "uint8"
 
 
 @pytest.mark.parametrize(
@@ -113,3 +145,36 @@ def test_run_extract_gmw_skips_resource_forks_and_normalizes_dot_slash(
     assert (target_location / "dir" / "real_v4.stac-item.json").exists()
     assert not (target_location / "dir" / "._real_v4.tif").exists()
     assert not (target_location / "dir" / "._real_v4.stac-item.json").exists()
+
+    item = json.loads((target_location / "dir" / "real_v4.stac-item.json").read_text())
+
+    assert item["type"] == "Feature"
+    assert item["stac_version"] == "1.1.0"
+    # The "./" prefix from the archive member name must not leak into the id or href.
+    assert item["id"] == "dir/real_v4.tif"
+    assert item["collection"] == "gmw"
+    assert {"rel": "collection", "href": "gmw", "type": "application/json"} in item[
+        "links"
+    ]
+
+    assert item["bbox"] == [0.0, 0.0, 2.0, 2.0]
+    assert item["geometry"]["type"] == "Polygon"
+    assert item["geometry"]["coordinates"] == [
+        [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0], [0.0, 0.0]]
+    ]
+
+    properties = item["properties"]
+    assert properties["datetime"] == "2020-07-02T00:00:00Z"
+    assert properties["start_datetime"] == "2020-01-01T00:00:00.000000Z"
+    assert properties["end_datetime"] == "2020-12-31T00:00:00.000000Z"
+    assert properties["proj:epsg"] == 4326
+    assert properties["proj:shape"] == [2, 2]
+
+    assert any("projection" in ext for ext in item["stac_extensions"])
+    assert any("raster" in ext for ext in item["stac_extensions"])
+
+    assert list(item["assets"]) == ["mangrove"]
+    asset = item["assets"]["mangrove"]
+    assert asset["href"] == str(target_location.absolute() / "dir" / "real_v4.tif")
+    assert asset["type"].startswith("image/tiff; application=geotiff")
+    assert asset["raster:bands"][0]["data_type"] == "uint8"
