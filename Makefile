@@ -38,6 +38,7 @@ extract-gmw-v41-local:
 		--source-location=./cache/datasets/gmw-v41/0-0-1/raw \
 		--source-zip-name=gmw_mng_ext_v4112_stack.tar.gz \
 		--target-location=$(PWD)/cache/datasets/gmw-v41/0-0-1/data \
+		--year=2025 \
 		--no-overwrite
 
 extract-gmw-v4-local:
@@ -45,6 +46,7 @@ extract-gmw-v4-local:
 		--source-location=./cache/datasets/gmw-v4/0-0-1/raw \
 		--source-zip-name=gmw_mng_2020_v4019_gtiff.zip \
 		--target-location=$(PWD)/cache/datasets/gmw-v4/0-0-1/data \
+		--year=2020 \
 		--no-overwrite
 
 extract-gmw-v4-s3:
@@ -52,6 +54,7 @@ extract-gmw-v4-s3:
 		--source-location=s3://csdr-public-dev/datasets/gmw-v4/0-0-1/raw \
 		--source-zip-name=gmw_mng_2020_v4019_gtiff.zip \
 		--target-location=s3://csdr-public-dev/datasets/gmw-v4/0-0-1/data \
+		--year=2020 \
 		--overwrite
 
 # TODO: Check whether index source and target locations must be absolute paths (for local store) too for STAC hrefs to be correct. Using absolute paths just in case.
@@ -518,9 +521,9 @@ product-gmw-v41-eez-process-geometry-local:
 		--dataset-provenance-url=./cache/datasets/gmw-v41/0-0-1/gmw.parquet.provenance.json \
 		--target-location=./cache/products/gmw-v41-eez/0-0-1/runs/test-product-gmw-v4-eez-run-id \
 		--indicators-to-extract='{"sum-mangrove-area": {"indicator-name": "mangrove.41", "indicator-value": 1.0}}' \
-		--datetime=2025 \
+		--datetime-string-match=2025 \
 		--load-kwargs='{"resolution": 500, "crs": "epsg:6933"}' \
-		--geometry-id=eb0ef273-4855-57ba-a037-d30d51b1da47 \
+		--geometry-id=21b7d39d-5908-5ff6-8327-5e5257861a66 \
 		--overwrite
 
 product-gmw-v4-eez-process-geometry-local:
@@ -553,13 +556,13 @@ product-gmw-v4-eez-process-geometry-s3:
 		--overwrite
 
 # Product GMW v4 EEZ Consolidate
-product-gmw-v4-eez-consolidate-local:
+product-gmw-v41-eez-consolidate-local:
 	uv run csdr products consolidate \
 		--product-id=b17b95e4-ff75-47a0-86a5-aa9c1e69371e \
 		--location=./cache/products/gmw-v41-eez/0-0-1/runs/test-product-gmw-v4-eez-run-id \
 		--geometry-provenance-url=./cache/geometries/eez-v4/0-0-1/runs/test-run-id/EEZ_land_union_v4_202410.parquet.provenance.json \
 		--dataset-provenance-url=./cache/datasets/gmw-v41/0-0-1/gmw.parquet.provenance.json \
-		--indicator-name=mangrove
+		--indicator-name=mangrove.41
 
 
 product-gmw-v4-eez-consolidate-local:
@@ -585,9 +588,8 @@ product-gmw-v4-eez-consolidate-s3:
 product-gmw-v41-eez-provenance-local-db:
 	uv run csdr provenance product \
 		--product-id=b17b95e4-ff75-47a0-86a5-aa9c1e69371e \
-		--product-url=./cache/products/gmw-v41-eez/0-0-1/runs/test-product-gmw-v4-eez-run-id/mangrove.1/b17b95e4-ff75-47a0-86a5-aa9c1e69371e.parquet \
-		--run-id=fd8d58a4-506c-447e-8431-87cd8d2c8e04 \
-		--dataset-run-id=09a418ba-5dae-4ec0-8c18-211dbe033cd8 \
+		--product-url=./cache/products/gmw-v41-eez/0-0-1/runs/test-product-gmw-v4-eez-run-id/mangrove.41/b17b95e4-ff75-47a0-86a5-aa9c1e69371e.parquet \
+		--dataset-run-id=3ffa2a56-7444-4cc9-a7ab-50dea9ec154a \
 		--geometries-run-id=3ca80642-7dcd-4dfc-b12e-9c1eded3b54a \
 		--post-to-database \
 		--overwrite \

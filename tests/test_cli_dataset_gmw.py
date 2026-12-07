@@ -11,7 +11,8 @@ import pytest
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
-from csdr.cli_dataset_gmw import run_extract_gmw
+from csdr.cli_dataset_gmw import _get_datetimes, _resolve_year, run_extract_gmw
+from csdr.utils import CSDRException
 
 
 def _make_tif_bytes() -> bytes:
@@ -69,6 +70,7 @@ def test_run_extract_gmw_writes_cog_and_stac_item(
             target_location=str(target_location),
             overwrite=True,
             max_concurrent=4,
+            year=2020,
         )
     )
 
@@ -138,6 +140,7 @@ def test_run_extract_gmw_skips_resource_forks_and_normalizes_dot_slash(
             target_location=str(target_location),
             overwrite=True,
             max_concurrent=4,
+            year=2020,
         )
     )
 
@@ -178,3 +181,23 @@ def test_run_extract_gmw_skips_resource_forks_and_normalizes_dot_slash(
     assert asset["href"] == str(target_location.absolute() / "dir" / "real_v4.tif")
     assert asset["type"].startswith("image/tiff; application=geotiff")
     assert asset["raster:bands"][0]["data_type"] == "uint8"
+
+
+def test_resolve_year_prefers_explicit_year() -> None:
+    assert _resolve_year("GMW_N00E000_1996_v3.tif", 2025) == 2025
+
+
+def test_resolve_year_reads_year_from_v3_name() -> None:
+    assert _resolve_year("GMW_N00E000_1996_v3.tif", None) == 1996
+
+
+def test_resolve_year_raises_without_year() -> None:
+    with pytest.raises(CSDRException):
+        _resolve_year("sample_v4.tif", None)
+
+
+def test_get_datetimes_covers_year() -> None:
+    start, mid, end = _get_datetimes(2025)
+    assert start == "2025-01-01T00:00:00.000000Z"
+    assert mid.year == 2025 and mid.month == 7 and mid.day == 2
+    assert end == "2025-12-31T00:00:00.000000Z"

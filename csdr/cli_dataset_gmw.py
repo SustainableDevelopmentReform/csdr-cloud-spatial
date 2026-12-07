@@ -5,7 +5,7 @@ import logging
 import sys
 import tarfile
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from typing import IO
@@ -174,6 +174,29 @@ def cache_gmw(
     )
 
 
+DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+
+
+def _resolve_year(out_cog_name: str, year: int | None) -> int:
+    """Return the given year, or read it from a GMW v3 tif name (..._<YYYY>_v3.tif)."""
+    if year is not None:
+        return year
+    if "_v3" in out_cog_name:
+        return int(out_cog_name[-11:-7])
+    raise CSDRException(
+        f"No year for {out_cog_name}: pass --year or use a file name that contains it."
+    )
+
+
+def _get_datetimes(year: int) -> tuple[str, datetime, str]:
+    """Return (start_datetime, mid_datetime, end_datetime) covering the given year."""
+    return (
+        datetime(year, 1, 1).strftime(DATETIME_FORMAT),
+        datetime(year, 7, 2),
+        datetime(year, 12, 31).strftime(DATETIME_FORMAT),
+    )
+
+
 async def process_single_file(
     out_cog_name: str,
     open_member: Callable[[str], IO[bytes]],
@@ -181,6 +204,7 @@ async def process_single_file(
     target_store: ObjectStore,
     overwrite: bool,
     semaphore: asyncio.Semaphore,
+    year: int | None = None,
 ) -> None:
     """Process a single file from the archive (zip or tar.gz)."""
     async with semaphore:
@@ -212,24 +236,9 @@ async def process_single_file(
             await target_store.put_async(out_cog_name, cog_data)
 
             # Create the STAC doc and write it
-            # Let's see which version of GMW we have
-            if "_v3" in out_cog_name:
-                start_datetime = datetime(int(out_cog_name[-11:-7]), 1, 1).strftime(
-                    "%Y-%m-%dT%H:%M:%S.%fZ"
-                )
-                mid_datetime = datetime(int(out_cog_name[-11:-7]), 7, 2)
-                end_datetime = datetime(int(out_cog_name[-11:-7]), 12, 31).strftime(
-                    "%Y-%m-%dT%H:%M:%S.%fZ"
-                )
-            elif "_v4" in out_cog_name:
-                start_datetime = datetime(2020, 1, 1).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-                mid_datetime = datetime(2020, 7, 2)
-                end_datetime = datetime(2020, 12, 31).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-            # TODO: What does this else cover? We are just doing v3 and v4 aren't we?
-            else:
-                start_datetime = datetime.now().strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-                mid_datetime = datetime.now(UTC)
-                end_datetime = datetime.now().strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+            start_datetime, mid_datetime, end_datetime = _get_datetimes(
+                _resolve_year(out_cog_name, year)
+            )
 
             stac_doc = create_stac_item(
                 out_cog_url,  # Absolute URL to the COG file
@@ -299,6 +308,7 @@ async def run_extract_gmw(
     target_location: str,
     overwrite: bool,
     max_concurrent: int,
+    year: int | None = None,
 ) -> None:
     """Async function to run the GMW extraction with parallel processing."""
     source_location = source_location.rstrip("/")  # Remove trailing slash if present
@@ -353,6 +363,7 @@ async def run_extract_gmw(
                     target_store,
                     overwrite,
                     semaphore,
+                    year,
                 )
                 for name in output_names
             ]
@@ -384,11 +395,20 @@ def extract_gmw(
     max_concurrent: int = typer.Option(
         32, help="Maximum number of files to process concurrently."
     ),
+    year: int | None = typer.Option(
+        None,
+        help="Year the data represents. Required unless the year can be read from the tif name (GMW v3).",
+    ),
 ) -> None:
     logger.info("Starting GMW extraction process...")
     asyncio.run(
         run_extract_gmw(
-            source_location, source_zip_name, target_location, overwrite, max_concurrent
+            source_location,
+            source_zip_name,
+            target_location,
+            overwrite,
+            max_concurrent,
+            year,
         )
     )
 
