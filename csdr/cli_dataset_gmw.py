@@ -231,8 +231,8 @@ async def process_single_file(
                 f"Skipping file {out_cog_name}. Expecting xarray.DataArray but got {type(data)} instead."
             )
         else:
-            # Write it as a COG
-            cog_data = write_cog(data, ":mem:")
+            # Write it as a COG, band-interleaved
+            cog_data = write_cog(data, ":mem:", interleave="band")
             await target_store.put_async(out_cog_name, cog_data)
 
             # Create the STAC doc and write it
