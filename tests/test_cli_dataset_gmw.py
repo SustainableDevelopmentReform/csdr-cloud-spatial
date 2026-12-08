@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 import numpy as np
 import pytest
+import rasterio
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
@@ -201,3 +202,45 @@ def test_get_datetimes_covers_year() -> None:
     assert start == "2025-01-01T00:00:00.000000Z"
     assert mid.year == 2025 and mid.month == 7 and mid.day == 2
     assert end == "2025-12-31T00:00:00.000000Z"
+
+
+def test_run_extract_gmw_writes_multiband_cog_band_interleaved(tmp_path: Path) -> None:
+    member_name = "stack_v4112.tif"
+    transform = from_origin(0, 2, 1, 1)
+    with MemoryFile() as memfile:
+        with memfile.open(
+            driver="GTiff",
+            height=2,
+            width=2,
+            count=3,
+            dtype="uint8",
+            crs="EPSG:4326",
+            transform=transform,
+            interleave="pixel",
+        ) as dataset:
+            for band in (1, 2, 3):
+                dataset.write(np.full((2, 2), band, dtype="uint8"), band)
+        source_bytes = memfile.read()
+    _write_tar_gz(tmp_path / "sample.tar.gz", [(member_name, source_bytes)])
+    target_location = tmp_path / "target"
+
+    asyncio.run(
+        run_extract_gmw(
+            source_location=str(tmp_path),
+            source_zip_name="sample.tar.gz",
+            target_location=str(target_location),
+            overwrite=True,
+            max_concurrent=4,
+            year=2025,
+        )
+    )
+
+    # Band-interleaved, so reading one band doesn't decompress the others.
+    with rasterio.open(target_location / member_name) as dataset:
+        assert dataset.count == 3
+        assert dataset.profile["interleave"] == "band"
+        assert (dataset.read(3) == 3).all()
+
+    item = json.loads((target_location / "stack_v4112.stac-item.json").read_text())
+    assert list(item["assets"]) == ["mangrove"]
+    assert len(item["assets"]["mangrove"]["raster:bands"]) == 3

@@ -5,10 +5,15 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
+import dask
+import dask.array as da
 import geopandas as gpd
+import numpy as np
 import pystac
+from dask.base import is_dask_collection
+from odc.geo.geobox import GeoBox
 from odc.geo.geom import Geometry
-from odc.geo.xr import mask
+from odc.geo.xr import rasterize
 from odc.stac import load
 from xarray import DataArray, Dataset
 
@@ -80,6 +85,42 @@ def load_xarray_stacgeoparquet(
     return data
 
 
+def _rasterize_block(
+    geom: Geometry, geobox: GeoBox, block_info: dict | None = None
+) -> np.ndarray:
+    """Rasterize the geometry for a single (y, x) block of the geobox."""
+    (y0, y1), (x0, x1) = block_info[None]["array-location"]
+    return rasterize(geom, geobox[y0:y1, x0:x1], all_touched=True).data
+
+
+def geometry_mask_like(data: DataArray, geom: Geometry) -> DataArray:
+    """
+    Build a boolean (y, x) mask of the geometry, aligned to data's spatial grid.
+    """
+    geobox = data.odc.geobox
+    ydim, xdim = data.odc.spatial_dims
+    coords = {ydim: data[ydim], xdim: data[xdim]}
+
+    if not is_dask_collection(data.data):
+        mask_data = rasterize(geom, geobox, all_touched=True).data
+    else:
+        chunks = (
+            data.chunks[data.get_axis_num(ydim)],
+            data.chunks[data.get_axis_num(xdim)],
+        )
+        # Wrapping the geometry in delayed puts it in the graph once, rather than once per block.
+        mask_data = da.map_blocks(
+            _rasterize_block,
+            dask.delayed(geom),
+            geobox,
+            chunks=chunks,
+            dtype=bool,
+            meta=np.array((), dtype=bool),
+        )
+
+    return DataArray(mask_data, dims=(ydim, xdim), coords=coords)
+
+
 def xarray_calculate_area_m2(
     data: Dataset | DataArray,
     geometry_4326: Geometry,
@@ -92,17 +133,21 @@ def xarray_calculate_area_m2(
             raise CSDRException("Indicator must be specified when data is a Dataset.")
         data = data[indicator]
 
-    # Only select specific value/s. This will convert to float, with nans
+    # Boolean per-pixel selection: the specific value/s, or any non-nan pixel.
+    # Kept boolean throughout (1 byte/pixel) rather than using .where(), which
+    # converts to float64 (8 bytes/pixel) and blows dask worker memory at 10 m.
     if value_list is not None:
-        data = data.where(data.isin(value_list))
+        selected = data.isin(value_list)
+    else:
+        selected = data.notnull()
 
     # Mask out regions outside the geometry.
     geom_6933 = geometry_4326.to_crs("EPSG:6933")
-    data = mask(data, geom_6933)
+    selected = selected & geometry_mask_like(data, geom_6933)
 
-    # Count all the non-nan cells, and multiply by area
+    # Count the selected cells, and multiply by area
     # This is where the data actally loads. Values calls dask compute.
-    count = float(data.notnull().sum().values)
+    count = float(selected.sum().values)
     one_pixel_area_m2 = abs(data.odc.geobox.resolution.x * data.odc.geobox.resolution.y)
 
     return round(float(count) * one_pixel_area_m2, 2)
