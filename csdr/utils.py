@@ -133,17 +133,21 @@ def xarray_calculate_area_m2(
             raise CSDRException("Indicator must be specified when data is a Dataset.")
         data = data[indicator]
 
-    # Only select specific value/s. This will convert to float, with nans
+    # Boolean per-pixel selection: the specific value/s, or any non-nan pixel.
+    # Kept boolean throughout (1 byte/pixel) rather than using .where(), which
+    # converts to float64 (8 bytes/pixel) and blows dask worker memory at 10 m.
     if value_list is not None:
-        data = data.where(data.isin(value_list))
+        selected = data.isin(value_list)
+    else:
+        selected = data.notnull()
 
     # Mask out regions outside the geometry.
     geom_6933 = geometry_4326.to_crs("EPSG:6933")
-    data = data.where(geometry_mask_like(data, geom_6933))
+    selected = selected & geometry_mask_like(data, geom_6933)
 
-    # Count all the non-nan cells, and multiply by area
+    # Count the selected cells, and multiply by area
     # This is where the data actally loads. Values calls dask compute.
-    count = float(data.notnull().sum().values)
+    count = float(selected.sum().values)
     one_pixel_area_m2 = abs(data.odc.geobox.resolution.x * data.odc.geobox.resolution.y)
 
     return round(float(count) * one_pixel_area_m2, 2)
