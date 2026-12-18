@@ -153,6 +153,26 @@ def xarray_calculate_area_m2(
     return round(float(count) * one_pixel_area_m2, 2)
 
 
+def xarray_calculate_total_from_density_per_ha(
+    data: DataArray, geometry_4326: Geometry
+) -> float:
+    """
+    Total of a per-hectare density (e.g. carbon in t C/ha) over the geometry:
+    the sum of pixel values times the pixel area in hectares (giving e.g. t C).
+    NaN pixels are skipped.
+    """
+    geom_6933 = geometry_4326.to_crs("EPSG:6933")
+    inside = geometry_mask_like(data, geom_6933)
+
+    # Accumulate in float64: float32 sums lose precision over millions of 10 m pixels.
+    total_density = float(data.where(inside).sum(dtype="float64").values)
+    one_pixel_area_ha = (
+        abs(data.odc.geobox.resolution.x * data.odc.geobox.resolution.y) / 10_000
+    )
+
+    return round(total_density * one_pixel_area_ha, 2)
+
+
 # Make a UUID
 def make_uuid(thing: str) -> str:
     namespace = uuid.uuid5(

@@ -271,6 +271,26 @@ dataset-dep-mangrove-provenance-local:
 		--overwrite \
 		--workflow-dag-simple='{"description": "Prepare the Digital Earth Pacific Mangroves dataset (2017-2024) at 10m resolution.", "inputs": ["DEP Mangroves STAC collection"], "methods": ["Index STAC items to STAC-Geoparquet"], "outputs": ["STAC-Geoparquet on AWS S3"]}'
 
+dataset-dep-carbon-index-local:
+	uv run csdr ace index \
+		--source-stac-url="https://stac.prod.digitalearthpacific.io" \
+		--stac-collection=dep_s2_agc \
+		--target-location=./cache/datasets/dep-carbon/0-0-1 \
+		--target-filename=dep-carbon \
+		--dataset-name="Digital Earth Pacific Aboveground Carbon (Sentinel-2, 10 m)" \
+		--overwrite
+
+dataset-dep-carbon-provenance-local:
+	uv run csdr provenance dataset \
+		--id=7894102a-5131-43b6-a371-094a7c882d82 \
+		--dataset-url=./cache/datasets/dep-carbon/0-0-1/dep-carbon.parquet \
+		--source-url="https://data.digitalearthpacific.org/#dep_s2_agc/" \
+		--source-metadata-url="https://data.digitalearthpacific.org/#dep_s2_agc/" \
+		--dataset-type=stac-geoparquet \
+		--post-to-database \
+		--overwrite \
+		--workflow-dag-simple='{"description": "Prepare the Digital Earth Pacific Aboveground Carbon dataset.", "inputs": ["DEP Aboveground Carbon STAC collection"], "methods": ["Index STAC items to STAC-Geoparquet"], "outputs": ["STAC-Geoparquet on AWS S3"]}'
+
 
 # Dataset ACA - reef extent
 dataset-aca-extract-local:
@@ -903,6 +923,35 @@ product-dep-mangrove-eez-provenance-local-db:
 		--post-to-database \
 		--overwrite \
 		--workflow-dag-simple='{"description": "Intersect Digital Earth Pacific'\''s Mangroves with EEZ boundaries to calculate mangrove area per EEZ (2017-2024) at 10m resolution.", "inputs": [{"description": "DEP Mangroves raster dataset (open and closed canopy)", "type": "dataset", "run_id": "924a2b90-9ee9-4afb-b585-3f05e0d22e2d"}, {"description": "Global EEZ boundaries", "type": "geometry", "run_id": "eez-test-run-id"}], "methods": ["Intersect and calculate area (per EEZ, per year)"], "outputs": ["DEP Mangroves per EEZ Product"], "indicators": [{"description": "Mangrove Area (m²)", "indicator_id": "sum-mangrove-area", "product_run_id": "test-dep-mangrove-eez-run-id"}]}'
+
+product-dep-carbon-eez-process-geometry-local:
+	uv run csdr products process-geometry \
+		--product-id=2d167c45-95fc-46b2-ad22-e99025004571 \
+		--run-id=25590aac-7435-44d1-b67f-3ce5633dfb84 \
+		--geometry-provenance-url=./cache/geometries/eez-v4/0-0-1/runs/test-run-id/EEZ_land_union_v4_202410.parquet.provenance.json \
+		--dataset-provenance-url=./cache/datasets/dep-carbon/0-0-1/dep-carbon.parquet.provenance.json \
+		--target-location=./cache/products/dep-carbon-eez/0-0-1/runs/test-dep-carbon-eez-sum-run-id \
+		--datetime-string-match=2025 \
+		--geometry-id=911493a0-b85e-5869-bd29-a9631b02c9a3 \
+		--indicators-to-extract='{"sum-carbon-stock": {"indicator-name": "carbon"}}' \
+		--overwrite
+product-dep-carbon-eez-consolidate-local:
+	uv run csdr products consolidate \
+		--product-id=2d167c45-95fc-46b2-ad22-e99025004571 \
+		--location=./cache/products/dep-carbon-eez/0-0-1/runs/test-dep-carbon-eez-sum-run-id \
+		--geometry-provenance-url=./cache/geometries/eez-v4/0-0-1/runs/test-run-id/EEZ_land_union_v4_202410.parquet.provenance.json \
+		--dataset-provenance-url=./cache/datasets/dep-carbon/0-0-1/dep-carbon.parquet.provenance.json \
+		--indicator-name=carbon
+product-dep-carbon-eez-provenance-local-db:
+	uv run csdr provenance product \
+		--product-id=2d167c45-95fc-46b2-ad22-e99025004571 \
+		--product-url=./cache/products/dep-carbon-eez/0-0-1/runs/test-dep-carbon-eez-sum-run-id/carbon/2d167c45-95fc-46b2-ad22-e99025004571.parquet \
+		--run-id=25590aac-7435-44d1-b67f-3ce5633dcb95 \
+		--dataset-run-id=984d6c5a-b6f8-4aa9-a8b4-b6cdf0e574e5 \
+		--geometries-run-id=3ca80642-7dcd-4dfc-b12e-9c1eded3b54a \
+		--post-to-database \
+		--overwrite \
+		--workflow-dag-simple='{"description": "Intersect Digital Earth Pacific's Aboveground Carbon with geometry boundaries to calculate carbon area per geometry.", "inputs": [{"description": "DEP Aboveground Carbon raster dataset", "type": "dataset", "run_id": "DATASET_RUN_ID_PLACEHOLDER"}, {"description": "Geometry boundaries", "type": "geometry", "run_id": "GEOMETRY_RUN_ID_PLACEHOLDER"}], "methods": ["Intersect and calculate area (per geometry, per year)"], "outputs": ["DEP Aboveground Carbon per Geometry Product"], "indicators": [{"description": "Aboveground Carbon (t)", "indicator_id": "sum-carbon-stock", "product_run_id": "PRODUCT_RUN_ID_PLACEHOLDER"}]}'
 
 # Product DEP Mangrove per Pacific EEZ
 product-dep-mangrove-pacific-eez-process-geometry-local:

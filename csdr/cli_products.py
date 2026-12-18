@@ -30,15 +30,17 @@ logger = logging.getLogger(__name__)
 
 # In future we will get indicators/variables from the DB.
 # In future, indicators will be called indicators and can be computed or derived (currently only computed).
-# There are currently 3 types of indicators:
+# There are currently 4 types of indicators:
 # 1. sum-{}-area: for area-based indicators
 # 2. count-{}: for count-based indicators
 # 3. percent-{}-area: for percentage area-based indicators
+# 4. sum-{}-stock: totals of a per-hectare density raster (e.g. t C/ha -> t C)
 # There will likely be a more diverse set of indicators in the future.
 KNOWN_INDICATORS = [
     "sum-mangrove-area",  # Used for GMW v3, GMW v4, and ACE
     "sum-seagrass-area",  # Used for seagrass and ACE
     "sum-reef-area",
+    "sum-carbon-stock",  # Used for DEP Aboveground carbon (t C)
     "count-buildings",
     # ACE indicators:
     "sum-intertidal-area",
