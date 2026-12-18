@@ -73,6 +73,7 @@ def _load_indicator_from_stac_geoparquet(
 
     return data[indicator]
 
+
 # The _get_area_m2_from_stac_geoparquet function does the following:
 # 1. Loads a STAC-Geoparquet using rustac.
 # 2. If items found, loads the xarray dataset from the STAC items.
