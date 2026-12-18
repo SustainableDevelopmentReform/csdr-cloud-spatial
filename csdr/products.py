@@ -7,6 +7,7 @@ from odc.geo.geom import Geometry, box
 from pystac import ItemCollection
 from python_retry import retry
 from rustac import search_sync as rustac_search_sync
+from xarray import DataArray
 
 from csdr.io import split_path_and_file_name_from_url
 from csdr.provenance import read_provenance
@@ -14,24 +15,20 @@ from csdr.utils import (
     CSDRException,
     load_xarray_stacgeoparquet,
     xarray_calculate_area_m2,
+    xarray_calculate_total_from_density_per_ha,
 )
 
 logger = logging.getLogger(__name__)
 
 
-# The _get_area_m2_from_stac_geoparquet function does the following:
-# 1. Loads a STAC-Geoparquet using rustac.
-# 2. If items found, loads the xarray dataset from the STAC items.
-# 4. Calculates the area where the specified indicators equals the given value/s within the geometry.
-def _get_area_m2_from_stac_geoparquet(
+def _load_indicator_from_stac_geoparquet(
     dataset_url: str,
     geometry_4326: Geometry,
     indicator: str,
-    value_list: list[float] | None = None,
     datetime_string_match: str | None = None,
     load_kwargs: dict | None = None,
-) -> float:
-    """Calculate the area of the dataset within the given geometry."""
+) -> DataArray | None:
+    """Load the indicator band of the STAC items intersecting the geometry. None if no items match."""
     # Get the STAC items filtered by geometry and datetime
     if load_kwargs is None:
         load_kwargs = {}
@@ -47,10 +44,8 @@ def _get_area_m2_from_stac_geoparquet(
     )
 
     if not items or len(items) == 0:
-        logger.info(
-            "No STAC items found for the given geometry and datetime filter. Returning area of 0.0"
-        )
-        return 0.0
+        logger.info("No STAC items found for the given geometry and datetime filter.")
+        return None
     logger.info(
         f"Found {len(items)} STAC items for the given geometry and datetime filter."
     )
@@ -76,12 +71,58 @@ def _get_area_m2_from_stac_geoparquet(
             f"Indicator {indicator} not found in dataset. Available: {list(data.data_vars)}"
         )
 
+    return data[indicator]
+
+# The _get_area_m2_from_stac_geoparquet function does the following:
+# 1. Loads a STAC-Geoparquet using rustac.
+# 2. If items found, loads the xarray dataset from the STAC items.
+# 4. Calculates the area where the specified indicators equals the given value/s within the geometry.
+def _get_area_m2_from_stac_geoparquet(
+    dataset_url: str,
+    geometry_4326: Geometry,
+    indicator: str,
+    value_list: list[float] | None = None,
+    datetime_string_match: str | None = None,
+    load_kwargs: dict | None = None,
+) -> float:
+    """Calculate the area of the dataset within the given geometry."""
+    data = _load_indicator_from_stac_geoparquet(
+        dataset_url,
+        geometry_4326,
+        indicator,
+        datetime_string_match=datetime_string_match,
+        load_kwargs=load_kwargs,
+    )
+    if data is None:
+        return 0.0
+
     # Calculate area (m²). This also does the indicator/value/s filter.
     total_area_m2 = xarray_calculate_area_m2(
-        data[indicator], geometry_4326, indicator=indicator, value_list=value_list
+        data, geometry_4326, indicator=indicator, value_list=value_list
     )
 
     return total_area_m2
+
+
+def _get_total_from_density_per_ha_stac_geoparquet(
+    dataset_url: str,
+    geometry_4326: Geometry,
+    indicator: str,
+    datetime_string_match: str | None = None,
+    load_kwargs: dict | None = None,
+) -> float:
+    """Total of a per-hectare density band (e.g. t C/ha) within the geometry (e.g. t C)."""
+    data = _load_indicator_from_stac_geoparquet(
+        dataset_url,
+        geometry_4326,
+        indicator,
+        datetime_string_match=datetime_string_match,
+        load_kwargs=load_kwargs,
+    )
+    if data is None:
+        return 0.0
+
+    return xarray_calculate_total_from_density_per_ha(data, geometry_4326)
 
 
 # TODO: Generalise this to work for any geoparquet dataset, not just ACA reef.
@@ -338,6 +379,7 @@ def process_indicators_for_geometry(
     )  # TODO: Make this more robust when there are non-area percent indicators.
 
     sum_area_var_pattern = re.compile(r"^sum-.*-area$")
+    sum_stock_var_pattern = re.compile(r"^sum-.*-stock$")
     area_percent_var_pattern = re.compile(r"^percent-.*-area$")
     count_var_pattern = re.compile(r"^count-.*$")
     # TODO: Extend to other indicator types as needed by future products.
@@ -376,6 +418,16 @@ def process_indicators_for_geometry(
                     f"Indicator value {indicator_value_s} is not parsable to float. It should be either a single float, or a comma-separated list of strings or floats."
                 )
 
+        if sum_stock_var_pattern.match(var_key):
+            if indicator_value_list is not None:
+                raise CSDRException(
+                    f"Indicator {var_key} sums a continuous per-hectare density, so it does not take an indicator-value (got {indicator_value_s})."
+                )
+            if dataset_type != "stac-geoparquet":
+                raise CSDRException(
+                    f"Indicator {var_key} needs a 'stac-geoparquet' raster dataset, got '{dataset_type}'."
+                )
+
         logger.info(
             f"Processing indicators: {var_key} with indicator name: {indicator_name} and value/s: {indicator_value_s}"
         )
@@ -393,6 +445,7 @@ def process_indicators_for_geometry(
         # TODO: When doing the indicator refactor, generalise these.
         total_multipolygon_area_m2 = 0.0  # Need for percent area calculations
         total_indicator_area_m2 = 0.0
+        total_stock = 0.0
         total_count = 0
         for i, geom_4326 in enumerate(geoms_tiled):
             logger.info(f"Processing geom {i + 1} of {len(geoms_tiled)}")
@@ -418,6 +471,19 @@ def process_indicators_for_geometry(
                 results[var_key] = total_indicator_area_m2
                 logger.info(
                     f"Total area by value: {total_indicator_area_m2} m² for indicator {var_key}, value/s {indicator_value_s}"
+                )
+            elif sum_stock_var_pattern.match(var_key):  # ["sum-carbon-stock"]
+                stock = _get_total_from_density_per_ha_stac_geoparquet(
+                    dataset_url,
+                    geom_4326,
+                    indicator_name,
+                    datetime_string_match=datetime_string_match,
+                    load_kwargs=load_kwargs,
+                )
+                total_stock += stock
+                results[var_key] = total_stock
+                logger.info(
+                    f"Total stock so far: {total_stock} for indicator {var_key}"
                 )
             elif count_var_pattern.match(var_key):  # ["count-buildings"]
                 logger.info("Starting count indicator analysis...")
