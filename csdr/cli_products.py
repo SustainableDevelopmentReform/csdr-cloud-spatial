@@ -34,13 +34,13 @@ logger = logging.getLogger(__name__)
 # 1. sum-{}-area: for area-based indicators
 # 2. count-{}: for count-based indicators
 # 3. percent-{}-area: for percentage area-based indicators
-# 4. sum-{}-stock: totals of a per-hectare density raster (e.g. t C/ha -> t C)
+# 4. sum-{}-multiplier: totals of a per-hectare density raster (e.g. t C/ha -> t C)
 # There will likely be a more diverse set of indicators in the future.
 KNOWN_INDICATORS = [
     "sum-mangrove-area",  # Used for GMW v3, GMW v4, and ACE
     "sum-seagrass-area",  # Used for seagrass and ACE
     "sum-reef-area",
-    "sum-carbon-stock",  # Used for DEP Aboveground carbon (t C)
+    "sum-carbon-multiplier",  # Used for DEP Aboveground carbon (t C)
     "count-buildings",
     # ACE indicators:
     "sum-intertidal-area",

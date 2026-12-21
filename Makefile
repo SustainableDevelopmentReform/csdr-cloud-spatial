@@ -933,7 +933,7 @@ product-dep-carbon-eez-process-geometry-local:
 		--target-location=./cache/products/dep-carbon-eez/0-0-1/runs/test-dep-carbon-eez-sum-run-id \
 		--datetime-string-match=2025 \
 		--geometry-id=911493a0-b85e-5869-bd29-a9631b02c9a3 \
-		--indicators-to-extract='{"sum-carbon-stock": {"indicator-name": "carbon"}}' \
+		--indicators-to-extract='{"sum-carbon-multiplier": {"indicator-name": "carbon"}}' \
 		--overwrite
 product-dep-carbon-eez-consolidate-local:
 	uv run csdr products consolidate \
@@ -951,7 +951,7 @@ product-dep-carbon-eez-provenance-local-db:
 		--geometries-run-id=3ca80642-7dcd-4dfc-b12e-9c1eded3b54a \
 		--post-to-database \
 		--overwrite \
-		--workflow-dag-simple='{"description": "Intersect Digital Earth Pacific's Aboveground Carbon with geometry boundaries to calculate carbon area per geometry.", "inputs": [{"description": "DEP Aboveground Carbon raster dataset", "type": "dataset", "run_id": "DATASET_RUN_ID_PLACEHOLDER"}, {"description": "Geometry boundaries", "type": "geometry", "run_id": "GEOMETRY_RUN_ID_PLACEHOLDER"}], "methods": ["Intersect and calculate area (per geometry, per year)"], "outputs": ["DEP Aboveground Carbon per Geometry Product"], "indicators": [{"description": "Aboveground Carbon (t)", "indicator_id": "sum-carbon-stock", "product_run_id": "PRODUCT_RUN_ID_PLACEHOLDER"}]}'
+		--workflow-dag-simple='{"description": "Intersect Digital Earth Pacific's Aboveground Carbon with geometry boundaries to calculate carbon area per geometry.", "inputs": [{"description": "DEP Aboveground Carbon raster dataset", "type": "dataset", "run_id": "DATASET_RUN_ID_PLACEHOLDER"}, {"description": "Geometry boundaries", "type": "geometry", "run_id": "GEOMETRY_RUN_ID_PLACEHOLDER"}], "methods": ["Intersect and calculate area (per geometry, per year)"], "outputs": ["DEP Aboveground Carbon per Geometry Product"], "indicators": [{"description": "Aboveground Carbon (t)", "indicator_id": "sum-carbon-multiplier", "product_run_id": "PRODUCT_RUN_ID_PLACEHOLDER"}]}'
 
 # Product DEP Mangrove per Pacific EEZ
 product-dep-mangrove-pacific-eez-process-geometry-local:

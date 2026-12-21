@@ -110,23 +110,23 @@ def density_dataset_provenance_url(tmp_path: Path) -> str:
     return str(provenance_path)
 
 
-def test_sum_stock_indicator_totals_density_within_geometry(
+def test_sum_multiplier_indicator_totals_density_within_geometry(
     density_dataset_provenance_url: str,
 ) -> None:
     geometry_4326 = box(1, 11, 15, 39, crs="EPSG:6933").to_crs("EPSG:4326")
 
     results = process_indicators_for_geometry(
         geometry_4326,
-        {"sum-carbon-stock": {"indicator-name": "carbon"}},
+        {"sum-carbon-multiplier": {"indicator-name": "carbon"}},
         density_dataset_provenance_url,
         datetime_string_match="2025",
         load_kwargs={"crs": "EPSG:6933", "resolution": 10},
     )
 
-    assert results == {"sum-carbon-stock": pytest.approx(0.38)}
+    assert results == {"sum-carbon-multiplier": pytest.approx(0.38)}
 
 
-def test_sum_stock_indicator_rejects_indicator_value(
+def test_sum_multiplier_indicator_rejects_indicator_value(
     density_dataset_provenance_url: str,
 ) -> None:
     # An exact-value filter is meaningless on a continuous density and silently gives 0.
@@ -136,7 +136,7 @@ def test_sum_stock_indicator_rejects_indicator_value(
         process_indicators_for_geometry(
             geometry_4326,
             {
-                "sum-carbon-stock": {
+                "sum-carbon-multiplier": {
                     "indicator-name": "carbon",
                     "indicator-value": "1.0",
                 }
