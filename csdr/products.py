@@ -380,7 +380,7 @@ def process_indicators_for_geometry(
     )  # TODO: Make this more robust when there are non-area percent indicators.
 
     sum_area_var_pattern = re.compile(r"^sum-.*-area$")
-    sum_stock_var_pattern = re.compile(r"^sum-.*-stock$")
+    sum_multiplier_var_pattern = re.compile(r"^sum-.*-multiplier$")
     area_percent_var_pattern = re.compile(r"^percent-.*-area$")
     count_var_pattern = re.compile(r"^count-.*$")
     # TODO: Extend to other indicator types as needed by future products.
@@ -419,7 +419,7 @@ def process_indicators_for_geometry(
                     f"Indicator value {indicator_value_s} is not parsable to float. It should be either a single float, or a comma-separated list of strings or floats."
                 )
 
-        if sum_stock_var_pattern.match(var_key):
+        if sum_multiplier_var_pattern.match(var_key):
             if indicator_value_list is not None:
                 raise CSDRException(
                     f"Indicator {var_key} sums a continuous per-hectare density, so it does not take an indicator-value (got {indicator_value_s})."
@@ -446,7 +446,7 @@ def process_indicators_for_geometry(
         # TODO: When doing the indicator refactor, generalise these.
         total_multipolygon_area_m2 = 0.0  # Need for percent area calculations
         total_indicator_area_m2 = 0.0
-        total_stock = 0.0
+        total_multiplier = 0.0
         total_count = 0
         for i, geom_4326 in enumerate(geoms_tiled):
             logger.info(f"Processing geom {i + 1} of {len(geoms_tiled)}")
@@ -473,18 +473,18 @@ def process_indicators_for_geometry(
                 logger.info(
                     f"Total area by value: {total_indicator_area_m2} m² for indicator {var_key}, value/s {indicator_value_s}"
                 )
-            elif sum_stock_var_pattern.match(var_key):  # ["sum-carbon-stock"]
-                stock = _get_total_from_density_per_ha_stac_geoparquet(
+            elif sum_multiplier_var_pattern.match(var_key):  # ["sum-carbon-multiplier"]
+                multiplier = _get_total_from_density_per_ha_stac_geoparquet(
                     dataset_url,
                     geom_4326,
                     indicator_name,
                     datetime_string_match=datetime_string_match,
                     load_kwargs=load_kwargs,
                 )
-                total_stock += stock
-                results[var_key] = total_stock
+                total_multiplier += multiplier
+                results[var_key] = total_multiplier
                 logger.info(
-                    f"Total stock so far: {total_stock} for indicator {var_key}"
+                    f"Total sum so far: {total_multiplier} for indicator {var_key}"
                 )
             elif count_var_pattern.match(var_key):  # ["count-buildings"]
                 logger.info("Starting count indicator analysis...")
