@@ -1,6 +1,7 @@
 import logging
 import subprocess
 import uuid
+from collections import Counter
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
@@ -10,11 +11,13 @@ import dask.array as da
 import geopandas as gpd
 import numpy as np
 import pystac
+from affine import Affine
 from dask.base import is_dask_collection
-from odc.geo.geobox import GeoBox
+from odc.geo import XY, xy_
+from odc.geo.geobox import AnchorEnum, GeoBox
 from odc.geo.geom import Geometry
 from odc.geo.xr import rasterize
-from odc.stac import load
+from odc.stac import load, parse_item
 from xarray import DataArray, Dataset
 
 logger = logging.getLogger(__name__)
@@ -64,6 +67,66 @@ def run_command(command: list[str]) -> tuple[bool, str, str]:
         return False, "", str(e)
 
 
+# Load parameters that choose the output grid. When the caller sets any of
+# them, the caller's grid is used unchanged.
+_GRID_LOAD_KWARGS = frozenset(
+    {"crs", "resolution", "anchor", "align", "geobox", "like", "x", "y", "lon", "lat"}
+)
+
+
+def grid_snap_anchor(affine: Affine, tol: float = 1e-6) -> AnchorEnum | XY[float]:
+    """The ``anchor`` that makes odc-geo snap a new grid onto this grid.
+
+    odc-geo snaps a grid so that pixel edges fall on ``anchor * |resolution|``
+    plus whole pixels, on both axes (``odc.geo.math.snap_grid``). So the anchor
+    of a grid is its origin modulo the pixel size, in pixels.
+
+    ``GeoBox.anchor`` (``odc.geo.math.extract_anchor``, odc-geo 0.5.0 to 0.5.4)
+    is not that value on an axis with a positive pixel size: it gives the pixel
+    coordinate of the CRS origin, ``(-origin / size) mod 1``, the mirror image
+    of the edge offset. odc-stac passes it to the snapping, so a grid whose x
+    origin is neither a whole nor a half pixel off the CRS origin was loaded
+    ``(1 - 2 * f)`` pixels east of its own cells (f = x origin offset in
+    pixels).
+    """
+
+    def _fraction(origin: float, size: float) -> float:
+        fraction = (origin / abs(size)) % 1.0
+        return 0.0 if fraction < tol or fraction > 1.0 - tol else fraction
+
+    anchor = xy_(_fraction(affine.c, affine.a), _fraction(affine.f, affine.e))
+    if anchor.xy == (0.0, 0.0):
+        return AnchorEnum.EDGE
+    if anchor.xy == (0.5, 0.5):
+        return AnchorEnum.CENTER
+    return anchor
+
+
+def native_grid_load_kwargs(
+    items: pystac.ItemCollection, bands: list[str] | None = None
+) -> dict[str, Any]:
+    """``crs``, ``resolution`` and ``anchor`` that load the items on their own grid.
+
+    The grid shared by most item rasters (as odc-stac chooses it: more than
+    10 % of the rasters have it) with its snap anchor computed by
+    ``grid_snap_anchor``. Empty when the rasters have no projection fields,
+    are rotated or have no common grid; odc-stac then chooses as before.
+    """
+    grids = []
+    for item in items:
+        for geobox in parse_item(item).geoboxes(bands):
+            affine = geobox.transform
+            if not isinstance(geobox, GeoBox) or affine.b != 0 or affine.d != 0:
+                return {}
+            grids.append((geobox.crs, geobox.resolution, grid_snap_anchor(affine)))
+    if not grids:
+        return {}
+    (crs, resolution, anchor), count = Counter(grids).most_common(1)[0]
+    if count / len(grids) <= 0.1:
+        return {}
+    return {"crs": crs, "resolution": resolution, "anchor": anchor}
+
+
 def load_xarray_stacgeoparquet(
     items: pystac.ItemCollection,
     geometry: Geometry,
@@ -72,6 +135,11 @@ def load_xarray_stacgeoparquet(
     # Force the use of Dask. Redundant because it is already done in get_area_m2_from_dataset_geometry (parent function).
     if "chunks" not in load_kwargs:
         load_kwargs["chunks"] = {}
+
+    # Load on the rasters' own grid unless the caller chose a grid. odc-stac's
+    # automatic choice mirrors the x anchor (see grid_snap_anchor).
+    if not _GRID_LOAD_KWARGS & load_kwargs.keys():
+        load_kwargs.update(native_grid_load_kwargs(items, load_kwargs.get("bands")))
 
     # load_kwargs.resolution units must match CRS. We should check this. We are passing 10 (meters) for example but the units could be degrees if CRS is geographic.
     # ODC STAC load
